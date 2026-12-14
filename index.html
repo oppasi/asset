@@ -34,6 +34,11 @@ svg text{fill:var(--sub);font-size:11px}
 table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums}
 th,td{padding:8px;border-bottom:1px solid var(--line);text-align:right}
 th:nth-child(-n+2),td:nth-child(-n+2){text-align:left}
+#lock{position:fixed;inset:0;z-index:999;background:#0f1826;display:none;place-items:center;padding:24px}
+#lock.on{display:grid}
+#lock .box{width:min(360px,100%);display:grid;gap:10px}
+#lock input{font-size:16px;padding:12px}
+#lock [hidden]{display:none}
 </style>
 </head>
 <body>
@@ -83,8 +88,20 @@ th:nth-child(-n+2),td:nth-child(-n+2){text-align:left}
 </div>
 <div class="sub">twelvedata.com에서 무료 키를 발급받아 입력하세요. 키가 없으면 주가는 매수단가로 계산되어 환율 변화만 반영됩니다.</div>
 </section>
-<div class="sub" style="text-align:center;margin-top:16px">Asset · 버전 1213-d</div>
+<div class="sub" style="text-align:center;margin-top:16px">Asset · 버전 1213-e · <a href="#" id="changePw" style="color:inherit">비밀번호 변경</a></div>
 </main>
+<div id="lock" class="on" role="dialog" aria-modal="true" aria-label="잠금"><form class="box" id="lockForm" autocomplete="off">
+<div style="font-size:30px;font-weight:800">Asset</div>
+<div id="lockMsg" class="sub"></div>
+<input id="pw1" type="password" placeholder="비밀번호" autocomplete="off">
+<input id="pw2" type="password" placeholder="비밀번호 확인" autocomplete="off" hidden>
+<input id="hint" maxlength="40" placeholder="힌트 (비밀번호를 떠올릴 수 있는 문구)" autocomplete="off" hidden>
+<button class="main" id="lockGo">확인</button>
+<button type="button" id="hintBtn">비밀번호 힌트 보기</button>
+<div id="hintOut" style="color:#ffb020;font-weight:700"></div>
+<button type="button" id="resetBtn" class="sub">비밀번호를 완전히 잊었어요 (데이터 초기화)</button>
+<button type="button" id="cancelBtn" hidden>취소</button>
+</form></div>
 <script>
 if(!Array.prototype.at)Array.prototype.at=function(i){return this[i<0?this.length+i:i]};
 window.onerror=(m)=>{const e=document.getElementById('status');if(e)e.textContent='오류: '+m};
@@ -202,9 +219,11 @@ function render(){
   $('total').textContent=money(last?.v||0);
   $('byAcct').textContent=ready&&!sel&&accts.length>1?accts.map(a=>a+' '+money(lots.filter(l=>l.acct===a).reduce((t,l)=>t+l.qty*priceOn(l,day())*conv(day()),0))).join(' / '):'';
   $('total').title=sel||'총 자산';
-  const g=last?last.v-last.c:0;
+  const dated=shown.map(l=>l.date).filter(Boolean).sort(),baseDay=dated.at(-1)||day();
+  const costBase=shown.reduce((t,l)=>t+l.qty*l.price*conv(baseDay),0);
+  const g=last?last.v-costBase:0;
   $('gain').className=g>0?'up':g<0?'down':'sub';
-  $('gain').textContent=last?`매수금액 대비 ${g>0?'+':''}${money(g)} (${last.c?(g/last.c*100).toFixed(2):0}%)${Object.keys(fx).length?' · 적용 환율 1달러 = '+rate(day()).toLocaleString()+'원':''}`:'';
+  $('gain').textContent=last?`매수금액 대비 ${g>0?'+':''}${money(g)} (${costBase?(g/costBase*100).toFixed(2):0}%) · 기준일 ${baseDay}${dated.length?' (가장 최근 매수일)':' (오늘)'}${Object.keys(fx).length?' · 현재 환율 1달러 = '+rate(day()).toLocaleString()+'원':''}`:'';
   const fk=keysOf(fx);
   $('fxinfo').textContent=fk.length?`최신 환율: ${fk.at(-1)} 기준 1달러 = ${fx[fk.at(-1)].toLocaleString()}원 (유럽중앙은행 고시) · 마지막 확인 ${fxAt?new Date(fxAt).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'-'} · 앱을 열 때와 30분마다 자동 갱신`:'';
   draw(data,syms,[...new Set(shown.map(l=>l.date).filter(Boolean))],j===end);
@@ -324,6 +343,51 @@ $('a').oninput=$('b').oninput=e=>{
 $('reload').onclick=()=>{save('px2',{});fetchData()};
 $('saveKey').onclick=()=>{save('key',$('key').value.trim());save('px2',{});fetchData()};
 $('key').value=load('key','');
+// ----- 잠금 -----
+const PW='pw';let lockMode='unlock',fails=0,until=0;
+const rnd=()=>Array.from(crypto.getRandomValues?crypto.getRandomValues(new Uint8Array(8)):Array.from({length:8},()=>Math.random()*256|0),x=>x.toString(16)).join('');
+async function hashPw(pw,salt){
+  const text=salt+':'+pw;
+  if(window.crypto&&crypto.subtle){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));return Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('')}
+  let h=5381;for(const c of text)h=((h<<5)+h+c.charCodeAt(0))|0;return'x'+h;
+}
+const lockMsg=t=>$('lockMsg').textContent=t;
+function showLock(m){
+  lockMode=m;const setup=m!=='unlock';
+  $('lock').classList.add('on');document.querySelector('main').inert=true;
+  ['pw1','pw2','hint'].forEach(k=>$(k).value='');$('hintOut').textContent='';
+  $('pw2').hidden=$('hint').hidden=!setup;$('hintBtn').hidden=$('resetBtn').hidden=setup;$('cancelBtn').hidden=m!=='change';
+  lockMsg(m==='setup'?'처음 사용하시네요. 사용할 비밀번호(4자 이상)와 힌트를 정해 주세요.':m==='change'?'새 비밀번호와 힌트를 입력하세요.':'비밀번호를 입력하세요.');
+  $('pw1').focus();
+}
+function hideLock(){$('lock').classList.remove('on');document.querySelector('main').inert=false;['pw1','pw2','hint'].forEach(k=>$(k).value='')}
+$('lockForm').onsubmit=async e=>{
+  e.preventDefault();
+  const pw=$('pw1').value;
+  if(lockMode==='unlock'){
+    if(Date.now()<until){lockMsg(`잠시 후 다시 시도하세요. (${Math.ceil((until-Date.now())/1000)}초)`);return}
+    const st=load(PW,null);
+    if(st&&await hashPw(pw,st.salt)===st.hash){fails=0;hideLock();return}
+    fails++;$('pw1').value='';
+    if(fails>=5){fails=0;until=Date.now()+30000;lockMsg('5번 틀렸습니다. 30초 뒤에 다시 시도하세요.')}
+    else lockMsg(`비밀번호가 맞지 않습니다. (${fails}/5) '비밀번호 힌트 보기'를 눌러 보세요.`);
+    return;
+  }
+  if(pw.length<4)return lockMsg('비밀번호는 4자 이상이어야 합니다.');
+  if(pw!==$('pw2').value)return lockMsg('비밀번호 확인이 일치하지 않습니다.');
+  const hint=$('hint').value.trim();
+  if(!hint)return lockMsg('힌트를 입력해 주세요.');
+  if(hint.includes(pw))return lockMsg('힌트에 비밀번호가 그대로 들어 있습니다.');
+  const salt=rnd();save(PW,{salt,hash:await hashPw(pw,salt),hint});hideLock();
+};
+$('hintBtn').onclick=()=>{const st=load(PW,null);$('hintOut').textContent='힌트: '+(st?.hint||'(저장된 힌트가 없습니다)');$('pw1').focus()};
+$('resetBtn').onclick=()=>{if(confirm('초기화하면 비밀번호와 저장된 종목·API 키가 모두 삭제됩니다. 계속할까요?')){try{localStorage.clear()}catch{}location.reload()}};
+$('cancelBtn').onclick=hideLock;
+$('changePw').onclick=e=>{e.preventDefault();showLock('change')};
+const lockNow=()=>{if(load(PW,null)&&lockMode!=='change')showLock('unlock')};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)lockNow()});
+addEventListener('pagehide',lockNow);
+showLock(load(PW,null)?'unlock':'setup');
 render();fetchData();
 setInterval(()=>{if(!document.hidden)fetchData()},30*60*1000);
 document.onvisibilitychange=()=>{if(!document.hidden)fetchData()};
