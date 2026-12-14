@@ -263,6 +263,8 @@ function draw(data,syms,buys,isNow){
   buys.forEach(d=>{const i=data.findIndex(p=>p.d>=d);if(i>0)s+=`<line x1="${x(i)}" x2="${x(i)}" y1="36" y2="${H-58}" stroke="var(--down)" stroke-dasharray="2 3"/><text x="${x(i)+3}" y="${H-62}">매수</text>`});
   const end=data.at(-1);
   s+=`<text x="${W-2}" y="20" text-anchor="end" style="font-size:16px;font-weight:800"><tspan fill="#8fb8ff">${isNow?'현재':end.d}</tspan><tspan fill="#ffb020" dx="8">${money(end.v)}</tspan></text><line x1="${x(data.length-1)}" x2="${x(data.length-1)}" y1="28" y2="${y(end.v)}" stroke="#ffb020" stroke-opacity=".6" stroke-dasharray="2 4"/>`;
+  if(end.c){const cy=y(end.c),ly=end.c<=end.v?cy+15:cy-6;
+    s+=`<text x="${W-2}" y="${Math.max(32,Math.min(H-62,ly))}" text-anchor="end" style="font-size:12px;font-weight:700;fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:3px;stroke-linejoin:round">매수금액 ${money(end.c)}</text>`}
   const first=[...buys].sort()[0];
   let k=first?data.findIndex(p=>p.d>=first):0;
   if(k<0)k=data.length;
