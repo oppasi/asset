@@ -77,7 +77,7 @@ th:nth-child(-n+2),td:nth-child(-n+2){text-align:left}
 
 <section class="scroll">
 <h2>보유 종목</h2>
-<table><thead><tr><th>계좌</th><th>종목</th><th>매수단가</th><th>수량</th><th>최근 종가</th><th>평가금액</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+<table><thead><tr><th>계좌</th><th>종목</th><th>매수단가</th><th>최근 종가</th><th>수량</th><th>매수일</th><th>평가금액</th><th></th></tr></thead><tbody id="rows"></tbody></table>
 </section>
 
 <section>
@@ -99,7 +99,6 @@ th:nth-child(-n+2),td:nth-child(-n+2){text-align:left}
 <button class="main" id="lockGo">확인</button>
 <button type="button" id="hintBtn">비밀번호 힌트 보기</button>
 <div id="hintOut" style="color:#ffb020;font-weight:700"></div>
-<button type="button" id="resetBtn" class="sub">비밀번호를 완전히 잊었어요 (데이터 초기화)</button>
 <button type="button" id="cancelBtn" hidden>취소</button>
 </form></div>
 <script>
@@ -229,8 +228,8 @@ function render(){
   draw(data,syms,[...new Set(shown.map(l=>l.date).filter(Boolean))],j===end);
   $('rows').innerHTML=shown.map(l=>{
     const has=px[l.sym],p=priceOn(l,day());
-    return`<tr><td>${esc(l.acct)}</td><td>${esc(l.sym)}</td><td>$${l.price}</td><td>${l.qty}</td><td class="${p>l.price?'up':p<l.price?'down':''}">${has?'$'+p.toFixed(2)+' <small class="sub">'+keysOf(has).at(-1).slice(5)+'</small>':'-'}</td><td>${money(l.qty*p*conv(day()))}</td><td><button data-id="${l.id}">삭제</button></td></tr>`
-  }).join('')||'<tr><td colspan="7">아래 입력창에서 첫 종목을 추가하세요.</td></tr>';
+    return`<tr><td>${esc(l.acct)}</td><td>${esc(l.sym)}</td><td>$${l.price}</td><td class="${p>l.price?'up':p<l.price?'down':''}">${has?'$'+p.toFixed(2)+' <small class="sub">'+keysOf(has).at(-1).slice(5)+'</small>':'-'}</td><td>${l.qty}</td><td>${l.date?esc(l.date):'-'}</td><td>${money(l.qty*p*conv(day()))}</td><td><button data-id="${l.id}">삭제</button></td></tr>`
+  }).join('')||'<tr><td colspan="8">아래 입력창에서 첫 종목을 추가하세요.</td></tr>';
 }
 
 function draw(data,syms,buys,isNow){
@@ -356,7 +355,7 @@ function showLock(m){
   lockMode=m;const setup=m!=='unlock';
   $('lock').classList.add('on');document.querySelector('main').inert=true;
   ['pw1','pw2','hint'].forEach(k=>$(k).value='');$('hintOut').textContent='';
-  $('pw2').hidden=$('hint').hidden=!setup;$('hintBtn').hidden=$('resetBtn').hidden=setup;$('cancelBtn').hidden=m!=='change';
+  $('pw2').hidden=$('hint').hidden=!setup;$('hintBtn').hidden=setup;$('cancelBtn').hidden=m!=='change';
   lockMsg(m==='setup'?'처음 사용하시네요. 사용할 비밀번호(4자 이상)와 힌트를 정해 주세요.':m==='change'?'새 비밀번호와 힌트를 입력하세요.':'비밀번호를 입력하세요.');
   $('pw1').focus();
 }
@@ -381,7 +380,6 @@ $('lockForm').onsubmit=async e=>{
   const salt=rnd();save(PW,{salt,hash:await hashPw(pw,salt),hint});hideLock();
 };
 $('hintBtn').onclick=()=>{const st=load(PW,null);$('hintOut').textContent='힌트: '+(st?.hint||'(저장된 힌트가 없습니다)');$('pw1').focus()};
-$('resetBtn').onclick=()=>{if(confirm('초기화하면 비밀번호와 저장된 종목·API 키가 모두 삭제됩니다. 계속할까요?')){try{localStorage.clear()}catch{}location.reload()}};
 $('cancelBtn').onclick=hideLock;
 $('changePw').onclick=e=>{e.preventDefault();showLock('change')};
 const lockNow=()=>{if(load(PW,null)&&lockMode!=='change')showLock('unlock')};
