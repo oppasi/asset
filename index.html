@@ -16,7 +16,8 @@ body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Pretendard,"Ap
 main{max-width:920px;margin:auto;padding:calc(20px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom))}
 h1{font-size:16px;margin:0;color:var(--sub)}
 h2{font-size:15px;margin:0 0 10px}
-#total{font-size:clamp(32px,8vw,52px);font-weight:800;font-variant-numeric:tabular-nums}
+#total{font-size:clamp(32px,8vw,52px);font-weight:800;font-variant-numeric:tabular-nums;color:#ffb020}
+#cost{font-size:clamp(18px,4.8vw,26px);font-weight:700;font-variant-numeric:tabular-nums;color:#8a9bb5;margin-top:2px}#cost small{font-size:13px;font-weight:600;margin-right:6px}
 .up{color:var(--up)}.down{color:var(--down)}.sub{color:var(--sub);font-size:13px}
 section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin-top:14px}
 form,.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
@@ -45,6 +46,7 @@ th:nth-child(-n+2),td:nth-child(-n+2){text-align:left}
 <main>
 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h1>총 자산</h1><select id="unit" aria-label="표시 통화"><option value="krw">원(₩)</option><option value="usd">달러($)</option></select></div>
 <div id="total">0원</div>
+<div id="cost"></div>
 <div id="gain" class="sub"></div>
 <div id="byAcct" class="sub"></div>
 
@@ -218,6 +220,7 @@ function render(){
   const data=ready?all.slice(i,j+1).map(calc):[];
   const last=ready?calc(all[end]):null;
   $('total').textContent=money(last?.v||0);
+  $('cost').innerHTML=ready?'<small>매수금액 합계</small>'+money(costBase):'';
   $('byAcct').textContent=ready&&!sel&&accts.length>1?accts.map(a=>a+' '+money(lots.filter(l=>l.acct===a).reduce((t,l)=>t+l.qty*priceOn(l,day())*conv(day()),0))).join(' / '):'';
   $('total').title=sel||'총 자산';
   const g=last?last.v-costBase:0;
